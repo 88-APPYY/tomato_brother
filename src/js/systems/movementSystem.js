@@ -1,4 +1,4 @@
-import { System, Transform, Velocity, Particle } from '../ecs/index.js';
+import { System, Transform, Velocity, Particle, Knockback } from '../ecs/index.js';
 
 export class MovementSystem extends System {
     constructor() {
@@ -6,9 +6,9 @@ export class MovementSystem extends System {
     }
 
     update(dt) {
-        const entities = this.getEntitiesWithComponents(Transform, Velocity);
+        const entitiesWithVelocity = this.getEntitiesWithComponents(Transform, Velocity);
         
-        for (const entity of entities) {
+        for (const entity of entitiesWithVelocity) {
             const transform = entity.getComponent(Transform);
             const velocity = entity.getComponent(Velocity);
             
@@ -21,6 +21,23 @@ export class MovementSystem extends System {
                 velocity.vx *= 0.98;
                 velocity.vy *= 0.98;
                 particle.life -= 0.02;
+            }
+        }
+        
+        const entitiesWithKnockback = this.getEntitiesWithComponents(Transform, Knockback);
+        
+        for (const entity of entitiesWithKnockback) {
+            const transform = entity.getComponent(Transform);
+            const knockback = entity.getComponent(Knockback);
+            
+            if (knockback.isActive()) {
+                transform.x += knockback.vx;
+                transform.y += knockback.vy;
+                
+                knockback.vx *= knockback.friction;
+                knockback.vy *= knockback.friction;
+            } else {
+                entity.removeComponent(Knockback);
             }
         }
     }

@@ -178,3 +178,40 @@ export class Explosion extends Component {
         this.hasDealtDamage = false;
     }
 }
+
+export class Knockback extends Component {
+    constructor(config = {}) {
+        super();
+        this.vx = config.vx || 0;
+        this.vy = config.vy || 0;
+        this.friction = config.friction || 0.85;
+        this.minSpeed = config.minSpeed || 0.1;
+    }
+
+    isActive() {
+        return Math.abs(this.vx) > this.minSpeed || Math.abs(this.vy) > this.minSpeed;
+    }
+}
+
+export class HitEffect extends Component {
+    constructor(config = {}) {
+        super();
+        this.flashDuration = config.flashDuration || 5;
+        this.flashCounter = 0;
+        this.isFlashing = false;
+        this.originalColor = config.originalColor || null;
+        this.flashColor = config.flashColor || '#fff';
+        this.scale = 1;
+        this.scaleTarget = 1;
+        this.scaleSpeed = config.scaleSpeed || 0.15;
+    }
+}
+
+export class FreezeFrame extends Component {
+    constructor(config = {}) {
+        super();
+        this.duration = config.duration || 5;
+        this.elapsed = 0;
+        this.isActive = false;
+    }
+}

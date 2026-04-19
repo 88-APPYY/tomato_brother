@@ -13,7 +13,10 @@ export {
     Gem, 
     Obstacle, 
     RandomEvent,
-    Explosion
+    Explosion,
+    Knockback,
+    HitEffect,
+    FreezeFrame
 } from './component.js';
 export { System, SystemManager } from './system.js';
 export { World } from './world.js';
