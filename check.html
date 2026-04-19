@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>环境检查</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .check-item {
+            background: white;
+            padding: 15px;
+            margin: 10px 0;
+            border-radius: 5px;
+            border-left: 4px solid #ccc;
+        }
+        .check-item.pass {
+            border-left-color: #4caf50;
+        }
+        .check-item.fail {
+            border-left-color: #f44336;
+        }
+        .check-item.warn {
+            border-left-color: #ff9800;
+        }
+        h1 {
+            color: #333;
+        }
+        .status {
+            font-weight: bold;
+            margin-right: 10px;
+        }
+        .pass .status { color: #4caf50; }
+        .fail .status { color: #f44336; }
+        .warn .status { color: #ff9800; }
+        button {
+            background: #2196F3;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            font-size: 16px;
+            cursor: pointer;
+            border-radius: 5px;
+            margin-top: 20px;
+        }
+        button:hover {
+            background: #1976D2;
+        }
+    </style>
+</head>
+<body>
+    <h1>🔍 游戏环境检查</h1>
+    <p>此页面将检查您的浏览器是否支持游戏所需的功能</p>
+    
+    <div id="results"></div>
+    
+    <button onclick="runChecks()">重新检查</button>
+    <button onclick="location.href='tomato_simple.html'">测试简化版游戏</button>
+    <button onclick="location.href='tomato_brother.html'">打开完整版游戏</button>
+
+    <script>
+        function addResult(title, passed, message) {
+            const div = document.createElement('div');
+            div.className = 'check-item ' + (passed === true ? 'pass' : passed === false ? 'fail' : 'warn');
+            div.innerHTML = `
+                <span class="status">${passed === true ? '✓' : passed === false ? '✗' : '⚠'}</span>
+                <strong>${title}</strong>
+                <div style="margin-top: 5px; color: #666;">${message}</div>
+            `;
+            document.getElementById('results').appendChild(div);
+        }
+
+        function runChecks() {
+            document.getElementById('results').innerHTML = '';
+            
+            // 1. Canvas 支持
+            try {
+                const canvas = document.createElement('canvas');
+                const ctx = canvas.getContext('2d');
+                addResult('Canvas 2D', !!ctx, ctx ? 'Canvas 2D 渲染支持正常' : 'Canvas 2D 不支持');
+            } catch(e) {
+                addResult('Canvas 2D', false, '错误: ' + e.message);
+            }
+            
+            // 2. AudioContext 支持
+            try {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                const supported = !!AudioContext;
+                addResult('Web Audio API', supported, supported ? 'Web Audio API 支持正常' : 'Web Audio API 不支持');
+            } catch(e) {
+                addResult('Web Audio API', false, '错误: ' + e.message);
+            }
+            
+            // 3. ES6 支持
+            try {
+                eval('const test = () => {}; class Test {}');
+                addResult('ES6 语法', true, 'ES6 箭头函数和类支持正常');
+            } catch(e) {
+                addResult('ES6 语法', false, '不支持 ES6 语法: ' + e.message);
+            }
+            
+            // 4. requestAnimationFrame
+            const rafSupported = !!window.requestAnimationFrame;
+            addResult('requestAnimationFrame', rafSupported, 
+                rafSupported ? '动画帧支持正常' : 'requestAnimationFrame 不支持');
+            
+            // 5. localStorage
+            try {
+                localStorage.setItem('test', 'test');
+                localStorage.removeItem('test');
+                addResult('LocalStorage', true, 'LocalStorage 支持正常');
+            } catch(e) {
+                addResult('LocalStorage', null, '警告: LocalStorage 不可用 (不影响游戏)');
+            }
+            
+            // 6. 浏览器信息
+            const ua = navigator.userAgent;
+            let browser = '未知';
+            if (ua.indexOf('Chrome') > -1) browser = 'Chrome';
+            else if (ua.indexOf('Firefox') > -1) browser = 'Firefox';
+            else if (ua.indexOf('Safari') > -1) browser = 'Safari';
+            else if (ua.indexOf('Edge') > -1) browser = 'Edge';
+            else if (ua.indexOf('MSIE') > -1 || ua.indexOf('Trident') > -1) browser = 'Internet Explorer';
+            
+            const isIE = browser === 'Internet Explorer';
+            addResult('浏览器', !isIE, `当前浏览器: ${browser}${isIE ? ' (不支持)' : ''}`);
+            
+            // 7. 屏幕分辨率
+            const width = window.innerWidth;
+            const height = window.innerHeight;
+            const suitable = width >= 800 && height >= 600;
+            addResult('屏幕分辨率', suitable ? true : null, 
+                `${width}x${height} ${suitable ? '(适合游戏)' : '(建议至少 800x600)'}`);
+            
+            // 8. JavaScript 启用
+            addResult('JavaScript', true, 'JavaScript 已启用 (您能看到这个说明 JS 正常工作)');
+            
+            // 9. 事件监听器
+            try {
+                const testBtn = document.createElement('button');
+                testBtn.onclick = () => {};
+                testBtn.addEventListener('click', () => {});
+                addResult('事件监听器', true, '事件监听器支持正常');
+            } catch(e) {
+                addResult('事件监听器', false, '错误: ' + e.message);
+            }
+            
+            // 10. 性能 API
+            const perfSupported = !!window.performance;
+            addResult('Performance API', perfSupported ? true : null, 
+                perfSupported ? 'Performance API 支持正常' : '警告: Performance API 不可用 (不影响游戏)');
+            
+            // 总结
+            const allPassed = document.querySelectorAll('.check-item.fail').length === 0;
+            if (allPassed) {
+                addResult('✨ 总结', true, '您的浏览器完全支持游戏！可以开始游戏了。');
+            } else {
+                addResult('⚠ 总结', false, '您的浏览器可能无法正常运行游戏，建议使用 Chrome、Firefox 或 Edge 最新版本。');
+            }
+        }
+
+        // 页面加载时自动检查
+        window.onload = runChecks;
+    </script>
+</body>
+</html>

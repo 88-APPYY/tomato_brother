@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>土豆赛博核心：融合进化 - 8-Bit</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="src/css/style.css">
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+    <div id="low-hp-vignette"></div>
+
+    <!-- 移动端控制 -->
+    <div id="mobile-controls">
+        <div class="joystick" id="joystick">
+            <div class="joystick-base">
+                <div class="joystick-stick" id="joystick-stick"></div>
+            </div>
+        </div>
+        <div class="action-buttons">
+            <div class="action-button" id="pause-btn-mobile" title="暂停">⏸️</div>
+        </div>
+    </div>
+
+    <!-- 事件通知 -->
+    <div id="event-notification" class="hidden"></div>
+
+    <!-- 战局 HUD -->
+    <div class="ui-overlay">
+        <div class="flex justify-between items-start">
+            <div class="flex flex-col gap-4">
+                <div class="digital-panel p-4 rounded-sm">
+                    <div class="text-3xl font-black text-yellow-400 mb-1 italic">💰 <span id="material-count">0</span></div>
+                    <div class="flex items-center gap-3 text-cyan-400 font-bold">
+                        <span class="text-[9px] uppercase tracking-widest opacity-60">波次</span>
+                        <span id="wave-count" class="text-lg">1</span>
+                        <div class="h-4 w-px bg-white/10 mx-1"></div>
+                        <span id="timer" class="text-lg font-mono">30</span><span class="text-[9px]">S</span>
+                    </div>
+                </div>
+                <div class="digital-panel p-3 rounded-sm w-44 pointer-events-auto">
+                    <div class="text-[8px] text-cyan-400/40 uppercase font-bold mb-2 tracking-[0.2em] text-center">系统状态</div>
+                    <div class="stat-line" style="border-color:#f59e0b"><span>伤害</span><span id="stat-dmg">100%</span></div>
+                    <div class="stat-line" style="border-color:#3b82f6"><span>频率</span><span id="stat-as">100%</span></div>
+                    <div class="stat-line" style="border-color:#ef4444"><span>汲取</span><span id="stat-ls">0%</span></div>
+                    <div class="stat-line" style="border-color:#fbbf24"><span>计算</span><span id="stat-crit">5%</span></div>
+                    <div class="stat-line" style="border-color:#94a3b8"><span>防御</span><span id="stat-armor">0</span></div>
+                    <div class="stat-line" style="border-color:#10b981"><span>避让</span><span id="stat-dodge">0%</span></div>
+                </div>
+                <div class="digital-panel p-3 rounded-sm">
+                    <div class="text-[8px] text-cyan-400/40 uppercase font-bold mb-2 tracking-[0.2em] text-center">装备</div>
+                    <div class="flex gap-2">
+                        <div class="equipment-slot" id="equip-slot-0" title="装备槽1"></div>
+                        <div class="equipment-slot" id="equip-slot-1" title="装备槽2"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="flex flex-col items-end gap-3">
+                <div class="digital-panel p-4 rounded-sm w-64">
+                    <div class="flex justify-between text-[9px] mb-2 font-bold uppercase tracking-widest opacity-80">
+                        <span class="text-red-500">内核完整性</span>
+                        <span id="hp-text">80/80</span>
+                    </div>
+                    <div class="w-full bg-red-950/20 h-3 rounded-full overflow-hidden border border-red-500/20">
+                        <div id="hp-bar" class="bg-gradient-to-r from-red-600 to-red-400 h-full w-full transition-all duration-300"></div>
+                    </div>
+                </div>
+                <div class="flex gap-2">
+                    <div class="digital-panel px-3 py-1 rounded-sm text-xs font-bold text-cyan-400">v<span id="lvl-count">1</span></div>
+                    <button id="mute-btn" class="ui-element digital-panel px-3 py-1 rounded-sm text-[9px] font-bold hover:bg-white/5 uppercase text-white">音频: 开启</button>
+                </div>
+            </div>
+        </div>
+        <div class="mt-auto mb-4 w-full px-20">
+            <div class="w-full bg-cyan-950/20 h-1.5 rounded-full overflow-hidden border border-cyan-500/10">
+                <div id="exp-bar" class="bg-cyan-500 h-full w-0 transition-all"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 升级界面 -->
+    <div id="level-screen" class="absolute inset-0 bg-black/95 flex flex-col justify-center items-center z-50 text-white hidden">
+        <h2 class="text-5xl font-black italic mb-2 text-cyan-400 uppercase tracking-tighter">基因重组</h2>
+        <p class="text-cyan-400/30 mb-12 uppercase text-[10px] tracking-[0.6em]">选择一个进化分支</p>
+        <div id="level-options" class="flex gap-6 pointer-events-auto"></div>
+    </div>
+
+    <!-- 商店界面 -->
+    <div id="shop-screen" class="absolute inset-0 bg-[#050505]/98 flex flex-col p-12 z-40 text-white hidden">
+        <div class="flex justify-between items-center mb-8 border-b border-white/5 pb-6">
+            <div>
+                <h2 class="text-5xl font-black italic tracking-tighter uppercase">神经黑市 & 军械库</h2>
+                <p class="text-cyan-500 uppercase text-[10px] mt-1 tracking-[0.4em]">同级同款武器点击即可融合 | 物价系数: x<span id="price-mod">1.0</span></p>
+            </div>
+            <div class="text-4xl text-yellow-400 font-black digital-panel px-8 py-3 rounded-sm">💰 <span id="shop-material">0</span></div>
+        </div>
+        <div class="mb-10">
+            <div class="text-[10px] text-gray-500 font-bold uppercase mb-3 tracking-widest">当前武器阵列 (最大容量 6)</div>
+            <div id="armory-slots" class="flex gap-4 ui-element"></div>
+        </div>
+        <div class="flex-grow">
+            <div class="text-[10px] text-gray-500 font-bold uppercase mb-3 tracking-widest">可提取基因武器</div>
+            <div id="shop-items" class="grid grid-cols-4 gap-8"></div>
+        </div>
+        <div class="mt-8 flex justify-center">
+            <button id="next-wave-btn" class="bg-cyan-600 text-white hover:bg-white hover:text-black px-20 py-5 rounded-sm text-2xl font-black ui-element transition-all active:scale-95 uppercase tracking-widest italic">提交并部署</button>
+        </div>
+    </div>
+
+    <!-- 开始界面 -->
+    <div id="start-screen" class="absolute inset-0 bg-[#020202] flex flex-col justify-center items-center z-50 text-white">
+        <h1 class="text-8xl font-black italic text-cyan-500 tracking-tighter mb-4">POTATO CORE</h1>
+        <p class="text-white/20 text-[10px] tracking-[1em] mb-12 uppercase">战术竞技场生存模拟器</p>
+        <button id="start-btn" class="bg-white text-black hover:bg-cyan-500 hover:text-white px-20 py-6 rounded-sm text-3xl font-black shadow-2xl transition-all hover:scale-105 active:scale-95 ui-element uppercase">同步连接</button>
+    </div>
+
+    <!-- 游戏结束界面 -->
+    <div id="game-over-screen" class="absolute inset-0 bg-red-950/95 flex flex-col justify-center items-center z-50 text-white hidden">
+        <h2 class="text-8xl font-black mb-4 italic tracking-tighter text-red-500">同步终止</h2>
+        <p id="final-stats" class="text-xl mb-16 text-white/20 uppercase tracking-[0.5em]">最终同步波次: 0</p>
+        <button onclick="location.reload()" class="bg-white text-black px-16 py-6 rounded-sm text-2xl font-black hover:bg-red-500 transition-all ui-element uppercase">重新同步</button>
+    </div>
+</div>
+
+<script type="module" src="src/js/main.js"></script>
+</body>
+</html>

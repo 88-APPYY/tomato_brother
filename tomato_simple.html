@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>土豆游戏 - 简化测试版</title>
+    <style>
+        body {
+            margin: 0;
+            background: #000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            font-family: Arial, sans-serif;
+        }
+        #start-screen {
+            text-align: center;
+            color: white;
+        }
+        #start-btn {
+            background: white;
+            color: black;
+            padding: 20px 40px;
+            font-size: 24px;
+            border: none;
+            cursor: pointer;
+            margin-top: 20px;
+        }
+        #start-btn:hover {
+            background: #00f2ff;
+        }
+        canvas {
+            display: none;
+            background: #0d0e1a;
+        }
+        #game-info {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: white;
+            font-size: 18px;
+        }
+    </style>
+</head>
+<body>
+    <div id="start-screen">
+        <h1>土豆赛博核心</h1>
+        <p>简化测试版</p>
+        <button id="start-btn">开始游戏</button>
+        <p id="status" style="margin-top: 20px; color: #0f0;"></p>
+    </div>
+    
+    <canvas id="gameCanvas" width="800" height="600"></canvas>
+    <div id="game-info" style="display: none;">
+        <div>波次: <span id="wave">1</span></div>
+        <div>材料: <span id="materials">0</span></div>
+        <div>生命: <span id="hp">100</span></div>
+    </div>
+
+    <script>
+        console.log('脚本开始加载...');
+        
+        const game = {
+            canvas: null,
+            ctx: null,
+            state: 'start',
+            wave: 1,
+            player: {
+                x: 400,
+                y: 300,
+                radius: 20,
+                hp: 100,
+                materials: 0
+            },
+            enemies: [],
+            
+            init() {
+                console.log('游戏初始化...');
+                this.canvas = document.getElementById('gameCanvas');
+                this.ctx = this.canvas.getContext('2d');
+                
+                const startBtn = document.getElementById('start-btn');
+                const status = document.getElementById('status');
+                
+                status.innerText = '✓ 游戏已加载';
+                
+                startBtn.onclick = () => {
+                    console.log('开始按钮被点击！');
+                    status.innerText = '✓ 游戏启动中...';
+                    this.startGame();
+                };
+                
+                console.log('初始化完成！');
+            },
+            
+            startGame() {
+                console.log('游戏开始！');
+                this.state = 'playing';
+                document.getElementById('start-screen').style.display = 'none';
+                this.canvas.style.display = 'block';
+                document.getElementById('game-info').style.display = 'block';
+                
+                // 生成一些敌人
+                for (let i = 0; i < 5; i++) {
+                    this.enemies.push({
+                        x: Math.random() * 800,
+                        y: Math.random() * 600,
+                        radius: 15,
+                        color: '#f44'
+                    });
+                }
+                
+                this.gameLoop();
+            },
+            
+            gameLoop() {
+                if (this.state !== 'playing') return;
+                
+                // 清空画布
+                this.ctx.fillStyle = '#0d0e1a';
+                this.ctx.fillRect(0, 0, 800, 600);
+                
+                // 绘制玩家
+                this.ctx.fillStyle = '#e67e22';
+                this.ctx.beginPath();
+                this.ctx.arc(this.player.x, this.player.y, this.player.radius, 0, Math.PI * 2);
+                this.ctx.fill();
+                
+                // 绘制敌人
+                this.enemies.forEach(enemy => {
+                    this.ctx.fillStyle = enemy.color;
+                    this.ctx.beginPath();
+                    this.ctx.arc(enemy.x, enemy.y, enemy.radius, 0, Math.PI * 2);
+                    this.ctx.fill();
+                    
+                    // 敌人移动向玩家
+                    const dx = this.player.x - enemy.x;
+                    const dy = this.player.y - enemy.y;
+                    const dist = Math.sqrt(dx * dx + dy * dy);
+                    if (dist > 0) {
+                        enemy.x += (dx / dist) * 1;
+                        enemy.y += (dy / dist) * 1;
+                    }
+                });
+                
+                // 更新UI
+                document.getElementById('wave').innerText = this.wave;
+                document.getElementById('materials').innerText = this.player.materials;
+                document.getElementById('hp').innerText = this.player.hp;
+                
+                requestAnimationFrame(() => this.gameLoop());
+            }
+        };
+        
+        // 键盘控制
+        const keys = {};
+        window.addEventListener('keydown', e => keys[e.code] = true);
+        window.addEventListener('keyup', e => keys[e.code] = false);
+        
+        setInterval(() => {
+            if (game.state === 'playing') {
+                if (keys['KeyW'] || keys['ArrowUp']) game.player.y -= 3;
+                if (keys['KeyS'] || keys['ArrowDown']) game.player.y += 3;
+                if (keys['KeyA'] || keys['ArrowLeft']) game.player.x -= 3;
+                if (keys['KeyD'] || keys['ArrowRight']) game.player.x += 3;
+                
+                // 限制边界
+                game.player.x = Math.max(20, Math.min(780, game.player.x));
+                game.player.y = Math.max(20, Math.min(580, game.player.y));
+            }
+        }, 16);
+        
+        window.onload = () => {
+            console.log('页面加载完成');
+            try {
+                game.init();
+            } catch(e) {
+                console.error('初始化错误:', e);
+                alert('游戏初始化失败: ' + e.message);
+            }
+        };
+        
+        console.log('脚本加载完成');
+    </script>
+</body>
+</html>

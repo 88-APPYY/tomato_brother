@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>土豆游戏 - 最小测试版</title>
+    <style>
+        * { margin: 0; padding: 0; }
+        body { 
+            background: #000; 
+            overflow: hidden;
+            font-family: Arial, sans-serif;
+        }
+        #start-screen {
+            position: fixed;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: #000;
+            color: #fff;
+            z-index: 1000;
+        }
+        #start-btn {
+            background: #00f2ff;
+            color: #000;
+            border: none;
+            padding: 20px 60px;
+            font-size: 32px;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 30px;
+        }
+        #start-btn:hover {
+            background: #fff;
+        }
+        canvas {
+            display: block;
+            background: #0d0e1a;
+        }
+        #info {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            color: #fff;
+            font-size: 20px;
+            z-index: 100;
+        }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+    <div id="start-screen">
+        <h1 style="font-size: 48px; margin-bottom: 20px;">🥔 土豆核心</h1>
+        <p style="font-size: 18px; color: #888;">最小测试版 - 用于诊断问题</p>
+        <button id="start-btn">开始游戏</button>
+        <p id="log" style="margin-top: 30px; color: #0f0; font-size: 14px;"></p>
+    </div>
+    
+    <canvas id="gameCanvas"></canvas>
+    
+    <div id="info">
+        <div>波次: <span id="wave">1</span></div>
+        <div>敌人: <span id="enemies">0</span></div>
+        <div>生命: <span id="hp">100</span></div>
+    </div>
+
+    <script>
+        // 日志函数
+        function log(msg) {
+            console.log(msg);
+            const logEl = document.getElementById('log');
+            if (logEl) logEl.innerText = '✓ ' + msg;
+        }
+        
+        log('脚本开始加载');
+        
+        // 游戏对象
+        const game = {
+            canvas: null,
+            ctx: null,
+            state: 'start',
+            wave: 1,
+            player: {
+                x: 400,
+                y: 300,
+                radius: 25,
+                hp: 100,
+                speed: 4,
+                keys: {}
+            },
+            enemies: [],
+            lastFrame: 0,
+            
+            init() {
+                log('初始化游戏...');
+                
+                // 获取Canvas
+                this.canvas = document.getElementById('gameCanvas');
+                if (!this.canvas) {
+                    alert('错误：找不到Canvas元素！');
+                    return;
+                }
+                
+                // 设置Canvas大小
+                this.canvas.width = window.innerWidth;
+                this.canvas.height = window.innerHeight;
+                
+                // 获取上下文
+                this.ctx = this.canvas.getContext('2d');
+                if (!this.ctx) {
+                    alert('错误：无法获取Canvas上下文！');
+                    return;
+                }
+                
+                log('Canvas初始化成功');
+                
+                // 绑定按钮事件
+                const btn = document.getElementById('start-btn');
+                if (!btn) {
+                    alert('错误：找不到开始按钮！');
+                    return;
+                }
+                
+                btn.onclick = () => {
+                    log('按钮被点击！');
+                    this.start();
+                };
+                
+                log('按钮事件绑定成功');
+                
+                // 键盘事件
+                window.addEventListener('keydown', e => {
+                    this.player.keys[e.code] = true;
+                });
+                window.addEventListener('keyup', e => {
+                    this.player.keys[e.code] = false;
+                });
+                
+                // 窗口大小调整
+                window.addEventListener('resize', () => {
+                    this.canvas.width = window.innerWidth;
+                    this.canvas.height = window.innerHeight;
+                    this.player.x = window.innerWidth / 2;
+                    this.player.y = window.innerHeight / 2;
+                });
+                
+                log('初始化完成！点击按钮开始');
+            },
+            
+            start() {
+                log('游戏开始！');
+                this.state = 'playing';
+                
+                // 隐藏开始屏幕
+                const startScreen = document.getElementById('start-screen');
+                if (startScreen) {
+                    startScreen.classList.add('hidden');
+                }
+                
+                // 设置玩家位置
+                this.player.x = this.canvas.width / 2;
+                this.player.y = this.canvas.height / 2;
+                
+                // 生成敌人
+                for (let i = 0; i < 5; i++) {
+                    this.spawnEnemy();
+                }
+                
+                // 开始游戏循环
+                this.loop(0);
+                
+                log('游戏循环已启动');
+            },
+            
+            spawnEnemy() {
+                const side = Math.floor(Math.random() * 4);
+                let x, y;
+                
+                if (side === 0) { // 上
+                    x = Math.random() * this.canvas.width;
+                    y = -30;
+                } else if (side === 1) { // 右
+                    x = this.canvas.width + 30;
+                    y = Math.random() * this.canvas.height;
+                } else if (side === 2) { // 下
+                    x = Math.random() * this.canvas.width;
+                    y = this.canvas.height + 30;
+                } else { // 左
+                    x = -30;
+                    y = Math.random() * this.canvas.height;
+                }
+                
+                this.enemies.push({
+                    x: x,
+                    y: y,
+                    radius: 20,
+                    speed: 1.5,
+                    hp: 50,
+                    color: '#f44'
+                });
+            },
+            
+            update(dt) {
+                if (this.state !== 'playing') return;
+                
+                // 玩家移动
+                let mx = 0, my = 0;
+                if (this.player.keys['KeyW'] || this.player.keys['ArrowUp']) my -= 1;
+                if (this.player.keys['KeyS'] || this.player.keys['ArrowDown']) my += 1;
+                if (this.player.keys['KeyA'] || this.player.keys['ArrowLeft']) mx -= 1;
+                if (this.player.keys['KeyD'] || this.player.keys['ArrowRight']) mx += 1;
+                
+                if (mx !== 0 || my !== 0) {
+                    const mag = Math.sqrt(mx * mx + my * my);
+                    this.player.x += (mx / mag) * this.player.speed;
+                    this.player.y += (my / mag) * this.player.speed;
+                }
+                
+                // 限制边界
+                this.player.x = Math.max(25, Math.min(this.canvas.width - 25, this.player.x));
+                this.player.y = Math.max(25, Math.min(this.canvas.height - 25, this.player.y));
+                
+                // 更新敌人
+                this.enemies.forEach(enemy => {
+                    const dx = this.player.x - enemy.x;
+                    const dy = this.player.y - enemy.y;
+                    const dist = Math.sqrt(dx * dx + dy * dy);
+                    
+                    if (dist > 0) {
+                        enemy.x += (dx / dist) * enemy.speed;
+                        enemy.y += (dy / dist) * enemy.speed;
+                    }
+                });
+                
+                // 生成新敌人
+                if (this.enemies.length < 10 && Math.random() < 0.01) {
+                    this.spawnEnemy();
+                }
+                
+                // 更新UI
+                document.getElementById('wave').innerText = this.wave;
+                document.getElementById('enemies').innerText = this.enemies.length;
+                document.getElementById('hp').innerText = Math.floor(this.player.hp);
+            },
+            
+            draw() {
+                // 清空画布
+                this.ctx.fillStyle = '#0d0e1a';
+                this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+                
+                // 绘制网格
+                this.ctx.strokeStyle = '#1e293b';
+                this.ctx.lineWidth = 1;
+                for (let i = 0; i < this.canvas.width; i += 50) {
+                    this.ctx.beginPath();
+                    this.ctx.moveTo(i, 0);
+                    this.ctx.lineTo(i, this.canvas.height);
+                    this.ctx.stroke();
+                }
+                for (let j = 0; j < this.canvas.height; j += 50) {
+                    this.ctx.beginPath();
+                    this.ctx.moveTo(0, j);
+                    this.ctx.lineTo(this.canvas.width, j);
+                    this.ctx.stroke();
+                }
+                
+                // 绘制敌人
+                this.enemies.forEach(enemy => {
+                    this.ctx.fillStyle = enemy.color;
+                    this.ctx.beginPath();
+                    this.ctx.arc(enemy.x, enemy.y, enemy.radius, 0, Math.PI * 2);
+                    this.ctx.fill();
+                    
+                    // 眼睛
+                    this.ctx.fillStyle = '#fff';
+                    this.ctx.beginPath();
+                    this.ctx.arc(enemy.x - 6, enemy.y - 5, 4, 0, Math.PI * 2);
+                    this.ctx.arc(enemy.x + 6, enemy.y - 5, 4, 0, Math.PI * 2);
+                    this.ctx.fill();
+                });
+                
+                // 绘制玩家
+                const p = this.player;
+                
+                // 玩家身体
+                this.ctx.fillStyle = '#e67e22';
+                this.ctx.beginPath();
+                this.ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                this.ctx.fill();
+                
+                // 玩家眼睛
+                this.ctx.fillStyle = '#fff';
+                this.ctx.beginPath();
+                this.ctx.arc(p.x - 8, p.y - 5, 7, 0, Math.PI * 2);
+                this.ctx.arc(p.x + 8, p.y - 5, 7, 0, Math.PI * 2);
+                this.ctx.fill();
+                
+                this.ctx.fillStyle = '#000';
+                this.ctx.beginPath();
+                this.ctx.arc(p.x - 8, p.y - 5, 3, 0, Math.PI * 2);
+                this.ctx.arc(p.x + 8, p.y - 5, 3, 0, Math.PI * 2);
+                this.ctx.fill();
+            },
+            
+            loop(timestamp) {
+                const dt = timestamp - this.lastFrame;
+                this.lastFrame = timestamp;
+                
+                this.update(dt);
+                this.draw();
+                
+                requestAnimationFrame(t => this.loop(t));
+            }
+        };
+        
+        // 页面加载完成后初始化
+        window.onload = () => {
+            log('页面加载完成');
+            try {
+                game.init();
+            } catch(e) {
+                alert('初始化失败: ' + e.message);
+                console.error(e);
+            }
+        };
+        
+        log('脚本加载完成');
+    </script>
+</body>
+</html>

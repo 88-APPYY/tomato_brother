@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>测试</title>
+</head>
+<body>
+    <button id="testBtn">测试按钮</button>
+    <div id="output"></div>
+    
+    <script>
+        console.log('脚本已加载');
+        
+        document.getElementById('testBtn').onclick = function() {
+            console.log('按钮被点击');
+            document.getElementById('output').innerText = '按钮工作正常！';
+        };
+        
+        window.onload = function() {
+            console.log('页面已加载');
+        };
+    </script>
+</body>
+</html>
