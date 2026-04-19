@@ -1,4 +1,6 @@
-import { game } from './game.js';
+import { GameECS } from './gameECS.js';
+
+const game = new GameECS();
 
 window.onload = () => {
     try {
