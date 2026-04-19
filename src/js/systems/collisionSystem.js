@@ -7,8 +7,9 @@ export class CollisionSystem extends System {
     }
 
     initQuadTree(width, height) {
+        const margin = 200;
         this.quadTree = new QuadTree(
-            { x: 0, y: 0, width: width, height: height },
+            { x: -margin, y: -margin, width: width + margin * 2, height: height + margin * 2 },
             10, 4
         );
     }
@@ -40,28 +41,58 @@ export class CollisionSystem extends System {
     insertIntoQuadTree() {
         if (!this.quadTree) return;
         
+        this.enemyColliders = [];
         const enemies = this.getEntitiesWithComponents(Transform, EnemyAI, Renderer, Health);
         for (const enemy of enemies) {
             const transform = enemy.getComponent(Transform);
             const renderer = enemy.getComponent(Renderer);
             const collider = new CircleCollider(transform.x, transform.y, renderer.radius, enemy);
-            this.quadTree.insert(collider.getRect());
+            this.enemyColliders.push(collider);
+            this.quadTree.insert({
+                rect: collider.getRect(),
+                collider: collider,
+                enemy: enemy
+            });
         }
     }
 
     handleEnemyPlayerCollisions(player, playerTransform, playerRenderer) {
-        const enemies = this.getEntitiesWithComponents(Transform, EnemyAI, Renderer, Health);
+        const allEnemies = this.getEntitiesWithComponents(Transform, EnemyAI, Renderer, Health);
         
-        for (const enemy of enemies) {
+        let potentialTargets = allEnemies;
+        
+        if (this.quadTree) {
+            const playerRect = {
+                x: playerTransform.x - playerRenderer.radius,
+                y: playerTransform.y - playerRenderer.radius,
+                width: playerRenderer.radius * 2,
+                height: playerRenderer.radius * 2
+            };
+            
+            const quadTreeResults = this.quadTree.retrieve(playerRect);
+            
+            if (quadTreeResults.length > 0) {
+                const filteredTargets = quadTreeResults
+                    .filter(result => result.enemy)
+                    .map(result => result.enemy);
+                
+                if (filteredTargets.length > 0) {
+                    potentialTargets = filteredTargets;
+                }
+            }
+        }
+        
+        for (const enemy of potentialTargets) {
             const enemyTransform = enemy.getComponent(Transform);
             const enemyRenderer = enemy.getComponent(Renderer);
             
-            const dist = Math.hypot(
-                enemyTransform.x - playerTransform.x,
-                enemyTransform.y - playerTransform.y
-            );
+            const dx = enemyTransform.x - playerTransform.x;
+            const dy = enemyTransform.y - playerTransform.y;
+            const distSq = dx * dx + dy * dy;
+            const minDist = enemyRenderer.radius + playerRenderer.radius;
+            const minDistSq = minDist * minDist;
             
-            if (dist < enemyRenderer.radius + playerRenderer.radius) {
+            if (distSq < minDistSq - 0.0001) {
                 const playerComponent = player.getComponent(Player);
                 if (Math.random() >= playerComponent.dodge) {
                     const actualDamage = Math.max(1, 0.8 - playerComponent.armor * 0.3);
@@ -82,25 +113,6 @@ export class CollisionSystem extends System {
         const bulletsToRemove = new Set();
         const enemiesToRemove = new Set();
         
-        const enemyMap = new Map();
-        allEnemies.forEach(enemy => {
-            const transform = enemy.getComponent(Transform);
-            const renderer = enemy.getComponent(Renderer);
-            const collider = new CircleCollider(transform.x, transform.y, renderer.radius, enemy);
-            
-            if (this.quadTree) {
-                const rect = collider.getRect();
-                const nearbyRects = this.quadTree.retrieve(rect);
-                nearbyRects.forEach(rect => {
-                    enemyMap.set(enemy.id, enemy);
-                });
-            } else {
-                enemyMap.set(enemy.id, enemy);
-            }
-        });
-        
-        const nearbyEnemies = Array.from(enemyMap.values());
-        
         for (const bullet of bullets) {
             if (bullet.getComponent(Bullet).isEnemy) continue;
             
@@ -108,16 +120,27 @@ export class CollisionSystem extends System {
             const bulletComp = bullet.getComponent(Bullet);
             const bulletRenderer = bullet.getComponent(Renderer);
             
-            const bulletRect = {
-                x: bulletTransform.x - bulletComp.radius,
-                y: bulletTransform.y - bulletComp.radius,
-                width: bulletComp.radius * 2,
-                height: bulletComp.radius * 2
-            };
+            let potentialTargets = allEnemies;
             
-            let potentialTargets = nearbyEnemies;
             if (this.quadTree) {
-                const rectResults = this.quadTree.retrieve(bulletRect);
+                const bulletRect = {
+                    x: bulletTransform.x - bulletComp.radius,
+                    y: bulletTransform.y - bulletComp.radius,
+                    width: bulletComp.radius * 2,
+                    height: bulletComp.radius * 2
+                };
+                
+                const quadTreeResults = this.quadTree.retrieve(bulletRect);
+                
+                if (quadTreeResults.length > 0) {
+                    const filteredTargets = quadTreeResults
+                        .filter(result => result.enemy)
+                        .map(result => result.enemy);
+                    
+                    if (filteredTargets.length > 0) {
+                        potentialTargets = filteredTargets;
+                    }
+                }
             }
             
             for (const enemy of potentialTargets) {
@@ -236,12 +259,13 @@ export class CollisionSystem extends System {
             
             const bulletTransform = bullet.getComponent(Transform);
             
-            const dist = Math.hypot(
-                bulletTransform.x - playerTransform.x,
-                bulletTransform.y - playerTransform.y
-            );
+            const dx = bulletTransform.x - playerTransform.x;
+            const dy = bulletTransform.y - playerTransform.y;
+            const distSq = dx * dx + dy * dy;
+            const minDist = playerRenderer.radius + bulletComp.radius;
+            const minDistSq = minDist * minDist;
             
-            if (dist < playerRenderer.radius + bulletComp.radius) {
+            if (distSq < minDistSq - 0.0001) {
                 if (Math.random() >= playerComponent.dodge) {
                     const actualDamage = Math.max(1, bulletComp.damage - playerComponent.armor * 0.3);
                     playerHealth.takeDamage(actualDamage);
@@ -272,9 +296,12 @@ export class CollisionSystem extends System {
                 const closestX = Math.max(obsTransform.x, Math.min(enemyTransform.x, obsTransform.x + obsComp.width));
                 const closestY = Math.max(obsTransform.y, Math.min(enemyTransform.y, obsTransform.y + obsComp.height));
                 
-                const dist = Math.hypot(enemyTransform.x - closestX, enemyTransform.y - closestY);
+                const dx = enemyTransform.x - closestX;
+                const dy = enemyTransform.y - closestY;
+                const distSq = dx * dx + dy * dy;
+                const radiusSq = enemyRenderer.radius * enemyRenderer.radius;
                 
-                if (dist < enemyRenderer.radius) {
+                if (distSq < radiusSq - 0.0001) {
                     const angle = Math.atan2(enemyTransform.y - closestY, enemyTransform.x - closestX);
                     enemyTransform.x -= Math.cos(angle) * enemyAI.speed * 2;
                     enemyTransform.y -= Math.sin(angle) * enemyAI.speed * 2;

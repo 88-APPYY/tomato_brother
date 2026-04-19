@@ -51,20 +51,32 @@ export class QuadTree {
         }
     }
 
-    getIndex(rect) {
+    getIndex(obj) {
         const verticalMidpoint = this.bounds.x + (this.bounds.width / 2);
         const horizontalMidpoint = this.bounds.y + (this.bounds.height / 2);
 
-        const topQuadrant = (rect.y < horizontalMidpoint && rect.y + rect.height < horizontalMidpoint);
-        const bottomQuadrant = (rect.y > horizontalMidpoint);
-
-        if (rect.x < verticalMidpoint && rect.x + rect.width < verticalMidpoint) {
-            if (topQuadrant) return 1;
-            else if (bottomQuadrant) return 2;
-        } else if (rect.x > verticalMidpoint) {
-            if (topQuadrant) return 0;
-            else if (bottomQuadrant) return 3;
+        let x, y, width, height;
+        if (obj.rect !== undefined) {
+            x = obj.rect.x;
+            y = obj.rect.y;
+            width = obj.rect.width;
+            height = obj.rect.height;
+        } else {
+            x = obj.x;
+            y = obj.y;
+            width = obj.width;
+            height = obj.height;
         }
+
+        const canFitLeft = x + width <= verticalMidpoint;
+        const canFitRight = x >= verticalMidpoint;
+        const canFitTop = y + height <= horizontalMidpoint;
+        const canFitBottom = y >= horizontalMidpoint;
+
+        if (canFitLeft && canFitTop) return 1;
+        if (canFitLeft && canFitBottom) return 2;
+        if (canFitRight && canFitTop) return 0;
+        if (canFitRight && canFitBottom) return 3;
 
         return -1;
     }
