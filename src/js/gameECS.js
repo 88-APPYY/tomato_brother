@@ -24,7 +24,8 @@ import {
     PlayerInputSystem,
     GemSystem,
     RandomEventSystem,
-    LifecycleSystem
+    LifecycleSystem,
+    FeedbackSystem
 } from './systems/index.js';
 
 export class GameECS {
@@ -92,6 +93,7 @@ export class GameECS {
         this.world.addSystem(new RandomEventSystem());
         this.world.addSystem(new GemSystem());
         this.world.addSystem(new LifecycleSystem());
+        this.world.addSystem(new FeedbackSystem());
         this.world.addSystem(new RenderSystem());
         
         const collisionSystem = this.world.getSystem(CollisionSystem);
@@ -613,7 +615,22 @@ export class GameECS {
         const scene = SCENES.find(s => this.wave >= s.waveRange[0] && this.wave <= s.waveRange[1]) || SCENES[SCENES.length - 1];
         this.world.setResource('currentScene', scene);
         
-        this.world.update(dt);
+        const freezeFrame = this.world.getResource('freezeFrame');
+        let shouldUpdate = true;
+        
+        if (freezeFrame && freezeFrame.active) {
+            freezeFrame.elapsed++;
+            if (freezeFrame.elapsed >= freezeFrame.duration) {
+                freezeFrame.active = false;
+                freezeFrame.elapsed = 0;
+            } else {
+                shouldUpdate = false;
+            }
+        }
+        
+        if (shouldUpdate) {
+            this.world.update(dt);
+        }
         
         const showLevelUp = this.world.getResource('showLevelUp');
         if (showLevelUp) {

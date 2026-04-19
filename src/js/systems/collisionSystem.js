@@ -1,4 +1,4 @@
-import { System, Transform, Velocity, Renderer, Health, EnemyAI, Player, Bullet, Obstacle, Particle, Explosion, QuadTree, CircleCollider } from '../ecs/index.js';
+import { System, Transform, Velocity, Renderer, Health, EnemyAI, Player, Bullet, Obstacle, Particle, Explosion, QuadTree, CircleCollider, Knockback, HitEffect } from '../ecs/index.js';
 
 export class CollisionSystem extends System {
     constructor() {
@@ -98,12 +98,35 @@ export class CollisionSystem extends System {
                     const actualDamage = Math.max(1, 0.8 - playerComponent.armor * 0.3);
                     const playerHealth = player.getComponent(Health);
                     playerHealth.takeDamage(actualDamage);
-                    this.world.setResource('screenShake', 12);
+                    
+                    this.applyPlayerKnockback(
+                        player,
+                        playerTransform.x - enemyTransform.x,
+                        playerTransform.y - enemyTransform.y,
+                        4
+                    );
+                    
+                    this.world.setResource('screenShake', 15);
                     const audio = this.world.getResource('audioManager');
                     audio?.hit();
                 }
             }
         }
+    }
+
+    applyPlayerKnockback(player, directionX, directionY, strength = 5) {
+        const dist = Math.sqrt(directionX * directionX + directionY * directionY) || 1;
+        const nx = directionX / dist;
+        const ny = directionY / dist;
+        
+        let knockback = player.getComponent(Knockback);
+        if (!knockback) {
+            knockback = new Knockback();
+            player.addComponent(knockback);
+        }
+        
+        knockback.vx += nx * strength;
+        knockback.vy += ny * strength;
     }
 
     handleBulletEnemyCollisions() {
@@ -157,6 +180,7 @@ export class CollisionSystem extends System {
                 
                 if (distSq < minDist * minDist) {
                     const weapon = bulletComp.weapon;
+                    const isCrit = bulletComp.isCrit;
                     
                     if (weapon?.type === 'aoe') {
                         this.createExplosion(bulletTransform.x, bulletTransform.y, weapon);
@@ -166,13 +190,22 @@ export class CollisionSystem extends System {
                         break;
                     } else if (weapon?.type === 'pierce') {
                         if (!bulletComp.hitList.has(enemy.id)) {
-                            this.applyDamageToEnemy(enemy, bulletComp.damage, enemyHealth, enemyRenderer);
+                            this.applyDamageToEnemy(enemy, bulletComp.damage, enemyHealth, enemyRenderer, isCrit);
                             bulletComp.hitList.add(enemy.id);
                             this.spawnParticles(enemyTransform.x, enemyTransform.y, weapon.color, 5);
+                            
+                            if (isCrit) {
+                                this.triggerFreezeFrame(3);
+                            }
                         }
                     } else {
-                        this.applyDamageToEnemy(enemy, bulletComp.damage, enemyHealth, enemyRenderer);
+                        this.applyDamageToEnemy(enemy, bulletComp.damage, enemyHealth, enemyRenderer, isCrit);
                         this.spawnParticles(enemyTransform.x, enemyTransform.y, weapon?.color || bulletRenderer.color, 5);
+                        
+                        if (isCrit) {
+                            this.triggerFreezeFrame(3);
+                        }
+                        
                         bulletsToRemove.add(bullet.id);
                         break;
                     }
@@ -213,10 +246,27 @@ export class CollisionSystem extends System {
         }
     }
 
-    applyDamageToEnemy(enemy, damage, health, renderer) {
+    applyDamageToEnemy(enemy, damage, health, renderer, isCrit = false) {
         health.takeDamage(damage);
         renderer.isHit = true;
         renderer.hitTimer = 5;
+        
+        let hitEffect = enemy.getComponent(HitEffect);
+        if (!hitEffect) {
+            hitEffect = new HitEffect({
+                flashColor: isCrit ? '#fbbf24' : '#fff',
+                originalColor: renderer.color
+            });
+            enemy.addComponent(hitEffect);
+        }
+        hitEffect.isFlashing = true;
+        hitEffect.flashCounter = 0;
+        hitEffect.scale = isCrit ? 1.25 : 1.15;
+        hitEffect.scaleTarget = 1;
+        
+        const enemyTransform = enemy.getComponent(Transform);
+        this.spawnDamageNumbers(enemyTransform.x, enemyTransform.y, damage, isCrit);
+        this.spawnHitParticles(enemyTransform.x, enemyTransform.y, renderer.color, isCrit ? 10 : 5);
         
         const player = this.world.getResource('player');
         if (player?.lifeSteal > 0) {
@@ -225,6 +275,47 @@ export class CollisionSystem extends System {
                 const playerHealth = playerEntities[0].getComponent(Health);
                 playerHealth.heal(damage * player.lifeSteal);
             }
+        }
+    }
+
+    spawnDamageNumbers(x, y, damage, isCrit = false) {
+        const damageNumber = {
+            x: x + (Math.random() - 0.5) * 20,
+            y: y - 20,
+            value: Math.round(damage),
+            isCrit: isCrit,
+            life: 60,
+            vy: -1.5
+        };
+        
+        let damageNumbers = this.world.getResource('damageNumbers');
+        if (!damageNumbers) {
+            damageNumbers = [];
+            this.world.setResource('damageNumbers', damageNumbers);
+        }
+        damageNumbers.push(damageNumber);
+    }
+
+    spawnHitParticles(x, y, color, count = 8) {
+        for (let i = 0; i < count; i++) {
+            const particle = this.world.createEntity();
+            particle.addComponent(new Transform(x, y));
+            
+            const angle = (Math.PI * 2 * i) / count + Math.random() * 0.5;
+            const speed = 2 + Math.random() * 3;
+            particle.addComponent(new Velocity(
+                Math.cos(angle) * speed,
+                Math.sin(angle) * speed
+            ));
+            
+            particle.addComponent(new Particle({
+                color: color,
+                size: 2 + Math.random() * 3,
+                life: 0.4 + Math.random() * 0.3,
+                gravity: 0.1
+            }));
+            
+            particle.addComponent(new Renderer(color, 2, 'particle'));
         }
     }
 
@@ -246,8 +337,54 @@ export class CollisionSystem extends System {
             gem.addComponent(gemRenderer);
         }
         
-        this.spawnParticles(transform.x, transform.y, renderer.color, 15);
+        const isElite = enemyAI.type === 'tank' || enemyAI.type === 'summoner' || enemyAI.type === 'charger';
+        this.spawnDeathExplosion(transform.x, transform.y, renderer.color, isElite);
+        
+        if (isElite) {
+            this.triggerFreezeFrame(8);
+            this.world.setResource('screenShake', 20);
+        }
+        
         this.world.removeEntity(entityId);
+    }
+
+    spawnDeathExplosion(x, y, color, isElite = false) {
+        const particleCount = isElite ? 20 : 12;
+        for (let i = 0; i < particleCount; i++) {
+            const particle = this.world.createEntity();
+            particle.addComponent(new Transform(x, y));
+            
+            const angle = (Math.PI * 2 * i) / particleCount + Math.random() * 0.3;
+            const speed = isElite ? 4 + Math.random() * 6 : 2 + Math.random() * 4;
+            particle.addComponent(new Velocity(
+                Math.cos(angle) * speed,
+                Math.sin(angle) * speed
+            ));
+            
+            particle.addComponent(new Particle({
+                color: color,
+                size: isElite ? 5 + Math.random() * 5 : 3 + Math.random() * 3,
+                life: isElite ? 1.5 : 1,
+                gravity: 0.15
+            }));
+            
+            particle.addComponent(new Renderer(color, isElite ? 4 : 2, 'particle'));
+        }
+    }
+
+    triggerFreezeFrame(duration) {
+        let currentFreeze = this.world.getResource('freezeFrame');
+        if (!currentFreeze || !currentFreeze.active) {
+            currentFreeze = {
+                active: true,
+                duration: duration,
+                elapsed: 0
+            };
+            this.world.setResource('freezeFrame', currentFreeze);
+        } else {
+            currentFreeze.duration = Math.max(currentFreeze.duration, duration);
+            currentFreeze.elapsed = 0;
+        }
     }
 
     handleBulletPlayerCollisions(player, playerTransform, playerRenderer, playerHealth, playerComponent) {
@@ -269,7 +406,15 @@ export class CollisionSystem extends System {
                 if (Math.random() >= playerComponent.dodge) {
                     const actualDamage = Math.max(1, bulletComp.damage - playerComponent.armor * 0.3);
                     playerHealth.takeDamage(actualDamage);
-                    this.world.setResource('screenShake', 12);
+                    
+                    this.applyPlayerKnockback(
+                        player,
+                        playerTransform.x - bulletTransform.x,
+                        playerTransform.y - bulletTransform.y,
+                        3
+                    );
+                    
+                    this.world.setResource('screenShake', 15);
                     const audio = this.world.getResource('audioManager');
                     audio?.hit();
                 }

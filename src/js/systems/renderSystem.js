@@ -15,6 +15,51 @@ export class RenderSystem extends System {
         this.renderExplosions(ctx);
         this.renderEnemies(ctx);
         this.renderPlayer(ctx);
+        this.renderDamageNumbers(ctx);
+    }
+
+    renderDamageNumbers(ctx) {
+        const damageNumbers = this.world.getResource('damageNumbers');
+        if (!damageNumbers || damageNumbers.length === 0) return;
+        
+        const numbersToRemove = [];
+        
+        for (let i = 0; i < damageNumbers.length; i++) {
+            const dn = damageNumbers[i];
+            
+            dn.y += dn.vy;
+            dn.life--;
+            
+            if (dn.life <= 0) {
+                numbersToRemove.push(i);
+                continue;
+            }
+            
+            const alpha = dn.life / 60;
+            const scale = dn.isCrit ? 1.5 + (60 - dn.life) * 0.02 : 1 + (60 - dn.life) * 0.01;
+            
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            ctx.translate(dn.x, dn.y);
+            ctx.scale(scale, scale);
+            
+            ctx.fillStyle = dn.isCrit ? '#fbbf24' : '#ffffff';
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 3;
+            ctx.font = dn.isCrit ? 'bold 18px Arial' : 'bold 14px Arial';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            
+            const text = dn.isCrit ? `暴击! ${dn.value}` : `${dn.value}`;
+            ctx.strokeText(text, 0, 0);
+            ctx.fillText(text, 0, 0);
+            
+            ctx.restore();
+        }
+        
+        for (let i = numbersToRemove.length - 1; i >= 0; i--) {
+            damageNumbers.splice(numbersToRemove[i], 1);
+        }
     }
 
     renderGrid(ctx) {

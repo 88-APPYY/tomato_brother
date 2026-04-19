@@ -1,4 +1,4 @@
-import { System, Transform, Velocity, Player, EnemyAI, Renderer, Bullet, Particle } from '../ecs/index.js';
+import { System, Transform, Velocity, Player, EnemyAI, Renderer, Bullet, Particle, Knockback, Health } from '../ecs/index.js';
 
 export class WeaponSystem extends System {
     constructor() {
@@ -52,11 +52,49 @@ export class WeaponSystem extends System {
                     
                     weapon.lastFire = now;
                     
+                    this.applyRecoil(player, enemyTransform, weapon);
+                    
                     const audio = this.world.getResource('audioManager');
                     audio?.shoot();
                 }
             }
         }
+    }
+
+    applyRecoil(player, targetTransform, weapon) {
+        const playerTransform = player.getComponent(Transform);
+        
+        const dx = playerTransform.x - targetTransform.x;
+        const dy = playerTransform.y - targetTransform.y;
+        
+        const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+        const nx = dx / dist;
+        const ny = dy / dist;
+        
+        let recoilStrength = 1.5;
+        
+        if (weapon) {
+            if (weapon.type === 'aoe') {
+                recoilStrength = 8;
+                this.world.setResource('screenShake', 8);
+            } else if (weapon.type === 'pierce') {
+                recoilStrength = 3;
+            } else if (weapon.pellets) {
+                recoilStrength = 5;
+                this.world.setResource('screenShake', 5);
+            }
+            
+            recoilStrength *= (weapon.tier || 1) * 0.4;
+        }
+        
+        let knockback = player.getComponent(Knockback);
+        if (!knockback) {
+            knockback = new Knockback();
+            player.addComponent(knockback);
+        }
+        
+        knockback.vx += nx * recoilStrength;
+        knockback.vy += ny * recoilStrength;
     }
 
     getPlayerEntity() {

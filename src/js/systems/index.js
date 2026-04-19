@@ -8,3 +8,4 @@ export { GemSystem } from './gemSystem.js';
 export { RandomEventSystem } from './randomEventSystem.js';
 export { LifecycleSystem } from './lifecycleSystem.js';
 export { PerformanceSystem } from './performanceSystem.js';
+export { FeedbackSystem } from './feedbackSystem.js';
